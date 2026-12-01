@@ -10,7 +10,7 @@ const env = (k, d) => process.env[k] ?? d;
 
 const answer = createChat(index, {
   apiKey: env('ANTHROPIC_API_KEY'),
-  model: env('MODEL', 'claude-haiku-5-5'),
+  model: env('MODEL', 'claude-sonnet-5-5'),
   rewriteModel: env('REWRITE_MODEL', 'claude-haiku-5-5'),
   contact: env('CONTACT_EMAIL', ''),
 });
@@ -55,7 +55,7 @@ export default async (req, context) => {
       send({ type: 'start', id });
       try {
         const result = await answer({ question, history: Array.isArray(body.history) ? body.history : [] }, send);
-        send({ type: 'done', id, noSource: result.noSource, uncited: result.uncited });
+        send({ type: 'done', id, noSource: result.noSource, uncited: result.uncited, segments: result.segments });
         // Frage anonym protokollieren (ohne IP, ohne Namen) – Grundlage für neue FAQ-Einträge
         try {
           await getStore('fragen').setJSON(id, {
@@ -70,10 +70,10 @@ export default async (req, context) => {
           });
         } catch (e) { console.warn('Log fehlgeschlagen', e.message); }
       } catch (e) {
-        console.error(e);
-        send({ type: 'error', error: 'server' });
+        console.error('Fehler nach', Date.now() - t0, 'ms:', e);
+        try { send({ type: 'error', error: 'server' }); } catch {}
       }
-      controller.close();
+      try { controller.close(); } catch {}
     },
   });
 

@@ -36,7 +36,7 @@ scripts/            → baut das Archiv (läuft automatisch bei Netlify)
 | `ADMIN_TOKEN` | ein langes, zufälliges Passwort (für den Fragen-Export) |
 | `CONTACT_EMAIL` | z. B. `info@prophysioverband.ch` (wird genannt, wenn der Chat nichts findet) |
 | `ALLOWED_ORIGINS` | `https://www.prophysioverband.ch,https://prophysioverband.ch` (Domains, auf denen der Chat laufen darf) |
-| optional `MODEL` | Standard `claude-haiku-5-5` (schnell, günstig). Für anspruchsvollere Antworten `claude-sonnet-5-5` |
+| optional `MODEL` | Standard `claude-sonnet-5-5` (gründliche Antworten). Günstiger und schneller, aber weniger sorgfältig: `claude-haiku-5-5` |
 | optional `DAILY_LIMIT_PER_USER` | Standard 40 Fragen pro Person und Tag |
 | optional `DAILY_LIMIT_TOTAL` | Standard 1500 Fragen pro Tag insgesamt |
 
@@ -80,12 +80,12 @@ Auf französischen und italienischen Seiten erscheint der Chat automatisch in de
 Tipp: In Excel nach `feedback = schlecht` filtern und diese Antworten zuerst anschauen.
 
 ## Wie es funktioniert
-1. Die Frage wird in Suchbegriffe auf DE/FR/IT umformuliert. So findet eine französische Frage auch deutsche Dokumente, und Rückfragen wie «und bei Kindern?» werden verstanden.
-2. Eine Volltextsuche wählt die 12 passendsten Abschnitte aus dem Archiv.
+1. Die Frage wird in Suchbegriffe auf DE/FR/IT umformuliert, und aus der automatisch erstellten Liste aller Tarifpositionen werden die passenden Ziffern gewählt (z. B. «Kinder» → 27120, 27170, 27220, 27720). So findet eine französische Frage auch deutsche Dokumente, und Rückfragen wie «und bei Kindern?» werden verstanden.
+2. Eine Volltextsuche wählt die 16 passendsten Abschnitte aus dem Archiv. Abschnitte mit den gewählten Tarifziffern sind immer dabei.
 3. Claude antwortet nur aus diesen Abschnitten und belegt jede Aussage (Zitierfunktion der API). Findet die Suche nichts, wird gar keine KI gefragt.
 4. Die Antwort wird Wort für Wort an den Browser gestreamt. Gestreamte Funktionen dürfen bei Netlify bis 60 Sekunden laufen.
 
-Kosten: mit Haiku ca. 0.5–1 Rappen pro Frage, mit Sonnet ca. 2–4 Rappen.
+Kosten: mit Sonnet (Standard) ca. 2–5 Rappen pro Frage, mit Haiku ca. 0.5–1 Rappen.
 
 ## Lokal testen (optional, für Entwickler)
 ```

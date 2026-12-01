@@ -234,11 +234,36 @@ console.log('Archiv wird aufgebaut …');
 await fs.rm(PUBLIC_ARCHIV, { recursive: true, force: true });
 const pdf = await indexPdfs(titles);
 const web = await indexPages();
+// Liste aller Tarifpositionen (27xxx) mit Bezeichnung – hilft der KI, zu einer Frage wie
+// «Was gilt bei Kindern?» die passenden Ziffern (27120, 27170 …) zu finden.
+function buildGlossary(chunks) {
+  const cand = {};
+  for (const c of chunks) {
+    if (c.lang !== 'de') continue;
+    for (const line of c.text.split('\n')) {
+      const m = line.match(/^(27\d{3})\s+(\p{L}.{4,})/u);
+      if (!m) continue;
+      const row = /pro (5 Min|km)|\s\d+[.,]\d+(\s|$)/.test(m[2]); // echte Tabellenzeile mit Taxpunkten
+      let label = m[2].replace(/\s+pro (5 Min|km|Sitzung).*$/i, '').replace(/\s+(CHF|\d+[.,]\d+).*$/, '').trim();
+      const half = label.slice(0, Math.floor(label.length / 2)).trim();
+      if (half && label === `${half} ${half}`) label = half; // «Tape-Material Tape-Material»
+      (cand[m[1]] ||= []).push({ label: label.slice(0, 110), row });
+    }
+  }
+  return Object.keys(cand).sort().map((code) => {
+    const rows = cand[code].filter((x) => x.row && x.label.length >= 6);
+    const pick = (rows.length ? rows : cand[code]).sort((a, b) => a.label.length - b.label.length)[0];
+    return { code, label: pick.label };
+  });
+}
+
+const allChunks = [...pdf.chunks, ...web.chunks];
 const index = {
   built: new Date().toISOString(),
   docs: [...pdf.docs, ...web.docs],
-  chunks: [...pdf.chunks, ...web.chunks],
+  glossary: buildGlossary(allChunks),
+  chunks: allChunks,
 };
 await fs.mkdir(path.dirname(OUT), { recursive: true });
 await fs.writeFile(OUT, JSON.stringify(index));
-console.log(`Fertig: ${index.docs.length} Quellen, ${index.chunks.length} Abschnitte → data/index.json`);
+console.log(`Fertig: ${index.docs.length} Quellen, ${index.chunks.length} Abschnitte, ${index.glossary.length} Tarifpositionen → data/index.json`);

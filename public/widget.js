@@ -25,6 +25,7 @@
       error: 'Da ist etwas schiefgelaufen. Bitte versuch es nochmals.',
       limit: 'Für heute sind die Fragen aufgebraucht. Bitte versuch es morgen wieder.',
       copy: 'Kopieren', copied: 'Kopiert', helpful: 'Hilfreich?', yes: 'Hilfreich', no: 'Nicht hilfreich', missing: 'Was hat gefehlt? (optional)', fbsend: 'Senden', thanks: 'Danke für dein Feedback!',
+      cutoff: 'Die Antwort wurde unterbrochen. Bitte stell die Frage nochmals.',
       uncited: 'Hinweis: Zu dieser Antwort konnten keine Textstellen zugeordnet werden. Bitte im Dokument prüfen.',
       disclaimer: 'Keine Rechtsberatung. Massgebend ist der Vertragstext. Fragen werden anonym gespeichert, um die FAQ zu verbessern. Bitte keine Patientendaten eingeben.',
     },
@@ -39,6 +40,7 @@
       error: 'Une erreur s’est produite. Veuillez réessayer.',
       limit: 'Le nombre de questions pour aujourd’hui est atteint. Veuillez réessayer demain.',
       copy: 'Copier', copied: 'Copié', helpful: 'Utile ?', yes: 'Utile', no: 'Pas utile', missing: 'Qu’est-ce qui manquait ? (facultatif)', fbsend: 'Envoyer', thanks: 'Merci pour votre retour !',
+      cutoff: 'La réponse a été interrompue. Veuillez reposer la question.',
       uncited: 'Remarque : aucun passage n’a pu être associé à cette réponse. Veuillez vérifier dans le document.',
       disclaimer: 'Pas de conseil juridique. Seul le texte contractuel fait foi. Les questions sont enregistrées de manière anonyme pour améliorer la FAQ. Merci de ne saisir aucune donnée de patient.',
     },
@@ -53,6 +55,7 @@
       error: 'Si è verificato un errore. Riprovi, per favore.',
       limit: 'Il numero di domande per oggi è esaurito. Riprovi domani.',
       copy: 'Copia', copied: 'Copiato', helpful: 'Utile?', yes: 'Utile', no: 'Non utile', missing: 'Cosa mancava? (facoltativo)', fbsend: 'Invia', thanks: 'Grazie per il suo feedback!',
+      cutoff: 'La risposta è stata interrotta. Ripeta la domanda, per favore.',
       uncited: 'Nota: non è stato possibile associare passaggi a questa risposta. La verifichi nel documento.',
       disclaimer: 'Nessuna consulenza legale. Fa stato il testo contrattuale. Le domande vengono salvate in forma anonima per migliorare le FAQ. Non inserisca dati dei pazienti.',
     },
@@ -198,10 +201,13 @@
           onEvent({ type: 'done', id: null, noSource: !(d.segments || []).length, uncited: false });
         });
       }
+      var ctrl = window.AbortController ? new AbortController() : null;
+      var tmo = ctrl ? setTimeout(function () { ctrl.abort(); }, 90000) : null;
       return fetch(API + '/api/chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ question: question, history: history.slice(-6), page: location.pathname }),
+        signal: ctrl ? ctrl.signal : undefined,
       }).then(function (r) {
         var ct = r.headers.get('content-type') || '';
         if (!r.ok || ct.indexOf('ndjson') < 0) {
@@ -222,7 +228,7 @@
           });
         };
         return pump();
-      });
+      }).then(function (v) { if (tmo) clearTimeout(tmo); return v; }, function (e) { if (tmo) clearTimeout(tmo); throw e; });
     }
 
     var ICON_COPY = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
@@ -324,11 +330,15 @@
 
       request(q, function (ev) {
         if (ev.type === 'start') st.id = ev.id;
+        else if (ev.type === 'reset') { st.segs = {}; st.order = []; st.sources = []; }
         else if (ev.type === 'text') seg(ev.i).text += ev.t;
         else if (ev.type === 'cite') { var s = seg(ev.i); if (s.cites.indexOf(ev.n) < 0) s.cites.push(ev.n); }
         else if (ev.type === 'source') { var src = JSON.parse(JSON.stringify(ev.source)); src.quotes = src.quotes || []; st.sources.push(src); }
         else if (ev.type === 'quote') { var so = st.sources[ev.n - 1]; if (so && so.quotes.indexOf(ev.q) < 0) so.quotes.push(ev.q); }
-        else if (ev.type === 'done') { st.done = true; st.noSource = ev.noSource; st.uncited = ev.uncited; st.id = ev.id || st.id; }
+        else if (ev.type === 'done') {
+          st.done = true; st.noSource = ev.noSource; st.uncited = ev.uncited; st.id = ev.id || st.id;
+          if (ev.segments) { st.segs = {}; st.order = []; ev.segments.forEach(function (sg, i) { st.segs[i] = { text: sg.text, cites: sg.cites || [] }; st.order.push(i); }); }
+        }
         else if (ev.type === 'error') { var err = new Error(ev.error || 'server'); err.code = ev.error; throw err; }
         schedule();
       }).then(function () {
@@ -341,6 +351,12 @@
         history.push({ role: 'assistant', content: plain || T.none });
       }).catch(function (e) {
         if (raf) { (window.cancelAnimationFrame || clearTimeout)(raf); raf = 0; }
+        var partial = st.order.map(function (i) { return st.segs[i]; });
+        if (!/limit/.test(e.code || '') && partial.some(function (x) { return x.text.trim(); })) {
+          // Teilantwort stehen lassen und Abbruch kennzeichnen
+          bubble.innerHTML = renderAnswer(partial) + '<p class="warn">' + esc(T.cutoff) + '</p>' + renderSources(st.sources, mid);
+          return;
+        }
         bubble.innerHTML = '<p>' + esc(/limit/.test(e.code || '') ? T.limit : T.error) + '</p>';
       }).then(function () {
         busy = false; btn.disabled = false;
