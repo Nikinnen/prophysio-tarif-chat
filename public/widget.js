@@ -120,12 +120,44 @@
   function inline(s) { return esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); }
 
   // Antwort-Segmente (Text + Zitatnummern) in HTML mit Absätzen und Listen umwandeln
+  // Verweisnummern ans Satzende verschieben (nach dem Satzzeichen) und doppelte Nummern
+  // im selben Satz zusammenfassen: «… kumuliert werden², gilt nicht als Sitzung² …» → «… abrechenbar.²»
+  function placeMarks(text) {
+    var MARK = /\u0000(\d+)\u0001/g;
+    return text.split('\n').map(function (line) {
+      var pieces = [];
+      var start = 0;
+      var re = /[.!?](\s+)(?=[\p{Lu}*«"(–-])/gu;
+      var m;
+      while ((m = re.exec(line))) {
+        // Abkürzungen sind kein Satzende: z. B., d. h., Min., Art., Abs., Nr., inkl. …
+        var word = (line.slice(0, m.index).match(/(\S+)$/) || ['', ''])[1];
+        if (/^\p{L}$/u.test(word) || /^(min|max|ca|art|abs|nr|inkl|exkl|bzw|resp|evtl|gem|vgl|sog|bspw|usw|ziff|lit|al|cpv|ev|env|ecc|etc|p|s|ss|ff)$/i.test(word)) continue;
+        pieces.push(line.slice(start, m.index + 1));
+        pieces.push(m[1]);
+        start = m.index + m[0].length;
+      }
+      pieces.push(line.slice(start));
+      return pieces.map(function (p, i) {
+        if (i % 2 === 1) return p; // Leerraum zwischen Sätzen
+        var nums = [];
+        var clean = p.replace(MARK, function (_, n) { if (nums.indexOf(n) < 0) nums.push(n); return ''; });
+        if (!nums.length) return p;
+        clean = clean.replace(/[ \t]+([,.;:!?])/g, '$1');
+        var trail = clean.match(/\s*$/)[0];
+        clean = clean.slice(0, clean.length - trail.length);
+        return clean + nums.map(function (n) { return '\u0000' + n + '\u0001'; }).join('') + trail;
+      }).join('');
+    }).join('\n');
+  }
+
   function renderAnswer(segments) {
     var html = '';
     segments.forEach(function (s) {
       var marks = (s.cites || []).map(function (n) { return '\u0000' + n + '\u0001'; }).join('');
       html += s.text + marks;
     });
+    html = placeMarks(html);
     var blocks = html.split(/\n{2,}/);
     var out = blocks.map(function (b) {
       var lines = b.split('\n');
